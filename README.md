@@ -4,7 +4,7 @@ A thermal camera finds pedestrians and cars at night, and a matrix LED headlight
 
 On the unseen Teledyne FLIR ADAS v2 thermal test videos, the system keeps **97.0%** of pedestrians' heads and **96.2%** of cars out of the beam while keeping **92.9%** of high-beam light on the road. The same system driven by a normal (visible-light) camera protects only 84.7% of heads and 77.4% of cars, and in the three night sequences it protected **no pedestrian at all**, while the thermal version protected every one.
 
-![The same night moment from both cameras](night_pair.png)
+![The same night moment from both cameras](figures/night_pair.png)
 
 *The same night moment from both cameras, each driving its own beam. Red: LEDs switched off. Yellow: LEDs boosted. Green: detections. The normal-camera model misses the pedestrian under the street light; the thermal model finds the pedestrian and a car.*
 
@@ -35,9 +35,9 @@ On the unseen Teledyne FLIR ADAS v2 thermal test videos, the system keeps **97.0
 
 **Compared with a plain low beam** on the 1,144 official validation images, the thermal headlight protects 93.4% of heads (low beam: 68.7%) and 95.2% of cars (low beam: 45.9%) while keeping 90.6% of the light (low beam: 50%).
 
-![Effect of the temporal hold](video_hold_chart.png)
+![Effect of the temporal hold](figures/video_hold_chart.png)
 
-All numbers are in the `.csv` files. The full write-up is in `main.tex` and `refs.bib`.
+All numbers are in [`results/`](results/). The full write-up is in [`paper/`](paper/).
 
 ## Notebooks
 
@@ -45,12 +45,12 @@ All notebooks run on Kaggle with a free T4 GPU. Run them in order; each one's he
 
 | # | Notebook | What it does |
 | --- | --- | --- |
-| 01 | [`01_train_detector_roboflow.ipynb`](01_train_detector_roboflow.ipynb) | First thermal detector, trained on a Roboflow copy of the FLIR images |
-| 02 | [`02_beam_simulation_led_margin_threshold.ipynb`](02_beam_simulation_led_margin_threshold.ipynb) | Beam simulation; effect of LED count, safety margin and confidence threshold |
-| 03 | [`03_evaluate_flir_v2_images_and_video.ipynb`](03_evaluate_flir_v2_images_and_video.ipynb) | Official FLIR v2 images and test videos; flicker and temporal hold |
-| 04 | [`04_retrain_detector_flir_v2.ipynb`](04_retrain_detector_flir_v2.ipynb) | Fine-tunes the thermal detector on FLIR v2 training images (final model) |
-| 05 | [`05_thermal_vs_normal_camera.ipynb`](05_thermal_vs_normal_camera.ipynb) | Trains the same detector on the normal-camera images and compares |
-| 06 | [`06_night_vs_day_and_figures.ipynb`](06_night_vs_day_and_figures.ipynb) | Night vs day split and the figures |
+| 01 | [`01_train_detector_roboflow.ipynb`](notebooks/01_train_detector_roboflow.ipynb) | First thermal detector, trained on a Roboflow copy of the FLIR images |
+| 02 | [`02_beam_simulation_led_margin_threshold.ipynb`](notebooks/02_beam_simulation_led_margin_threshold.ipynb) | Beam simulation; effect of LED count, safety margin and confidence threshold |
+| 03 | [`03_evaluate_flir_v2_images_and_video.ipynb`](notebooks/03_evaluate_flir_v2_images_and_video.ipynb) | Official FLIR v2 images and test videos; flicker and temporal hold |
+| 04 | [`04_retrain_detector_flir_v2.ipynb`](notebooks/04_retrain_detector_flir_v2.ipynb) | Fine-tunes the thermal detector on FLIR v2 training images (final model) |
+| 05 | [`05_thermal_vs_normal_camera.ipynb`](notebooks/05_thermal_vs_normal_camera.ipynb) | Trains the same detector on the normal-camera images and compares |
+| 06 | [`06_night_vs_day_and_figures.ipynb`](notebooks/06_night_vs_day_and_figures.ipynb) | Night vs day split and the figures |
 
 For the final results, run 04, then 03, 05 and 06 with the notebook 04 model attached.
 
