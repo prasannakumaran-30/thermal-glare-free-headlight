@@ -1,0 +1,220 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+
+\begin{document}
+
+\title{Glare-Free High Beam from Thermal Imaging:\\Matrix Headlight Control with Object-Scaled Margins and Temporal Hold}
+
+\author{\IEEEauthorblockN{M Prasanna}
+\IEEEauthorblockA{Department of Artificial Intelligence and Data Science\\
+RNS Institute of Technology, Bengaluru, India\\
+prasannakumaran30@gmail.com}}
+
+\maketitle
+
+\begin{abstract}
+Drivers at night must choose between high beam, which dazzles other road users, and low beam, which leaves distant pedestrians in the dark. Adaptive driving beam (ADB) headlights switch off only the parts of a matrix LED beam that would hit other road users, but most systems find those road users with a visible-light camera. We study a thermal-camera-driven alternative. A YOLOv8n detector finds pedestrians and cars in long-wave infrared images, and each detection is mapped onto a simulated matrix headlight that switches off the LEDs covering a pedestrian's head and any vehicle and boosts the LEDs covering a pedestrian's body. We show that the dark zone needs a safety margin sized to the object rather than to the LED grid, and that holding each dark zone for a few frames removes single-frame flashes on video. On the unseen Teledyne FLIR ADAS v2 thermal test videos, the system keeps 97.0\% of pedestrians' heads and 96.2\% of cars out of the beam while retaining 92.9\% of high-beam light. The same controller driven by a normal camera, trained identically, protects only 84.7\% of heads and 77.4\% of cars and produces 76\% more flashes. In the three night test sequences, the normal-camera controller left every pedestrian's head in the beam, while the thermal controller protected all of them.
+\end{abstract}
+
+\begin{IEEEkeywords}
+adaptive driving beam, thermal imaging, glare, pedestrian detection, matrix LED headlight
+\end{IEEEkeywords}
+
+\section{Introduction}
+High beam lets the driver see far down the road, but it dazzles oncoming drivers and pedestrians, and headlight glare impairs their vision, often more than drivers realise \cite{mainster2003,anderson1995,sewall2014}. Low beam avoids glare but shortens the driver's view. Many drivers use high beam rarely, even without other traffic \cite{reagan2017use}, while darkness sharply raises the risk of fatal pedestrian crashes \cite{sullivan2002,sullivan2007,wanvik2009}.
+
+ADB headlights remove this trade-off: a matrix of individually controlled LEDs keeps high beam on everywhere except where another road user is. In the United States, ADB became certifiable with the 2022 amendment of FMVSS No.~108 \cite{nhtsa2022}. Production systems mostly detect vehicles through their lamps in a visible-light camera, which does not work for pedestrians, unlit cyclists or animals. Thermal cameras see the heat these road users emit, work in darkness and are less affected by headlight glare \cite{flir_aeb}.
+
+We build and evaluate a thermal-camera-driven matrix headlight controller. Our contributions are:
+\begin{enumerate}
+\item a per-LED beam controller driven by thermal detections, which darkens heads and vehicles and boosts pedestrians' bodies;
+\item an evaluation protocol with four measures (heads protected, bodies lit, vehicles protected, light kept) against high beam, low beam and a perfect-detector bound;
+\item evidence that the dark zone's safety margin must scale with the object, not with the LED grid;
+\item a temporal hold that cuts single-frame flashes by about 90\% on video while raising protection;
+\item results on the official FLIR ADAS v2 dataset \cite{flirv2}, including unseen test videos and a like-for-like comparison with a normal camera.
+\end{enumerate}
+
+\section{Related Work}
+\textbf{Adaptive driving beam.} Matrix ADB headlamps mask segments of the high beam around detected road users \cite{pat9421905}. High beams markedly improve drivers' detection of roadside targets \cite{reagan2017targets}. Recent work built intelligent headlight systems that dim for oncoming vehicles \cite{nkrumah2024}, measured how headlamp light distribution affects camera perception \cite{hoffmann2026} and detected oncoming vehicles from their light before direct view \cite{ewecker2021}. Patents extend masking to pedestrians' faces \cite{pat11066005} or heads \cite{patjp2020}.
+
+\textbf{Thermal detection.} Multispectral benchmarks such as KAIST \cite{hwang2015} and LLVIP \cite{jia2021} established visible--thermal pedestrian detection, and fusion networks improved it at night \cite{liu2016,li2018}. The FLIR ADAS dataset \cite{flirv2} made single-stage detectors such as YOLO \cite{redmon2016,yolov8} standard for thermal detection in driver assistance \cite{farooq2021,park2024}.
+
+\textbf{Thermal sensing and headlights.} Li \textit{et al.} \cite{li2020} fused a low-resolution thermal camera with RGB edges and YOLOv3 to classify other vehicles' beams as high or low (94.2\% precision, 78.7\% recall, 9~FPS), for traffic supervision rather than ego-headlight control. Patents describe a low-resolution thermal sensor that flags hot spots for pedestrian alerts \cite{pat10023118}, switching to low beam when sensors including thermographic cameras detect other road users \cite{pat10124716}, and shading detected objects in a mirror-array headlamp using night-vision imagery \cite{pat9732926}. To our knowledge, no published work quantitatively evaluates thermal-driven per-LED headlight control on a public dataset, measuring both glare protection and remaining light.
+
+\section{Method}
+Per thermal frame, the controller (1) detects pedestrians and cars, (2) maps each detection onto the LED grid as a dark or boost zone, (3) merges the dark zones of recent frames and (4) sets each LED's level.
+
+\textbf{Detector.} YOLOv8n \cite{yolov8} (3.1\,M parameters, 8.6 GFLOPs) outputs \textit{person} and \textit{car} boxes; boxes below a confidence threshold $\tau$ are dropped.
+
+\textbf{Headlight model.} The headlight is a grid of $C\times R$ dimmable LEDs. Assuming the camera and headlight share a field of view, image column $x$ maps to LED column $\lfloor xC/W \rfloor$ and row $y$ to $\lfloor yR/H \rfloor$. Each LED is off (0), normal high beam (0.7) or boosted (1.0).
+
+\textbf{Zones.} The top 25\% of a pedestrian box is the head zone; its LEDs are switched off, and those on the rest of the body are boosted. All LEDs on a car box are switched off. Dark wins where zones overlap.
+
+\textbf{Object-scaled margin.} Detected boxes are never exactly aligned with the object, so each dark box is enlarged by
+\begin{equation}
+m_x=\max(\alpha w,\,m_{\min}),\qquad m_y=\max(\alpha h,\,m_{\min}),
+\end{equation}
+where $w,h$ are the zone's size, $\alpha=0.15$ and $m_{\min}=4$\,px. A margin counted in LED cells would instead shrink as the grid gets finer.
+
+\textbf{Temporal hold.} To stop a one-frame miss from flashing light onto a road user, an LED dark in any of the last $k$ frames stays dark:
+\begin{equation}
+D_t=d_t\lor d_{t-1}\lor\dots\lor d_{t-k},
+\end{equation}
+where $d_t$ is the set frame $t$ wants dark. Boost zones are not held.
+
+\section{Experimental Setup}
+\textbf{Data.} We use the Teledyne FLIR Free ADAS Thermal Dataset v2 \cite{flirv2} (FLIR Tau 2, $640\times512$, 45$^\circ$ HFOV), whose splits come from independent sequences: thermal training images, 1,144 thermal validation images (4,470 pedestrians, 7,133 cars) and 8 thermal test videos (3,749 frames, 30~FPS), each with a time-synced visible-light recording. The LED-grid and margin study (Sec.~\ref{sec:grid}) used an earlier detector on a Roboflow copy of FLIR thermal images \cite{roboflow}.
+
+\textbf{Training.} The thermal detector was trained for 50 epochs on the Roboflow copy, then fine-tuned for 40 epochs on FLIR v2 thermal training images (640\,px, batch 16, one NVIDIA T4). For the normal-camera baseline, the same YOLOv8n was trained for 40 epochs on FLIR v2 RGB training images from COCO weights and scored on the 1,085 RGB validation images (3,223 pedestrians, 7,285 cars) and the time-synced RGB test videos, each against its own camera's labels.
+
+\textbf{Metrics.} Against ground-truth labels: \textit{heads protected} (no light on a real pedestrian's head zone), \textit{bodies lit} (at least half the body boosted), \textit{vehicles protected} (no light on a real car), \textit{light kept} (mean LED output relative to high beam) and, on video, \textit{flashes per second} (cells dark, lit for one frame, then dark again, summed over the grid).
+
+\textbf{Baselines.} Always high beam; always low beam (upper half of the grid off); a perfect detector fed with ground truth. Unless stated, we use $256\times96$ LEDs and a 15\% margin.
+
+\section{Results}
+\textbf{Detector.} Table~\ref{tab:det} shows accuracy on the official validation images. The first thermal model scored 0.867 mAP50 on its own Roboflow test split but only 0.661 on FLIR's images; fine-tuning on FLIR v2 raised person recall from 55.0\% to 66.4\%. The normal-camera detector, trained the same way, finds only 52.2\% of pedestrians. Inference takes about 4\,ms per image on a T4.
+
+\begin{table}[t]
+\caption{Detector accuracy on official FLIR v2 validation images}
+\label{tab:det}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+Model & mAP50 & Car mAP50 & Person mAP50 & Person recall\\
+\midrule
+Thermal, Roboflow-trained & 0.661 & 0.719 & 0.603 & 0.550\\
+Thermal, FLIR v2 & \textbf{0.801} & \textbf{0.834} & \textbf{0.768} & \textbf{0.664}\\
+Normal camera, FLIR v2 & 0.695 & 0.755 & 0.635 & 0.522\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Single images.} On the validation images (Table~\ref{tab:img}), the thermal controller protects far more heads and about twice as many cars as low beam while keeping 90.6\% of high-beam light instead of 50\%, within 7 points of the perfect detector on every safety measure.
+
+\begin{table}[t]
+\caption{Beam strategies on FLIR v2 thermal validation images (no hold)}
+\label{tab:img}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Strategy & Heads & Bodies & Vehicles & Light\\
+ & protected & lit & protected & kept\\
+\midrule
+Always high beam & 0.0\% & 0.0\% & 0.0\% & 100.0\%\\
+Always low beam & 68.7\% & 0.0\% & 45.9\% & 50.0\%\\
+Ours, $\tau=0.05$ & 93.4\% & 49.1\% & 95.2\% & 90.6\%\\
+Ours, $\tau=0.1$ & 91.0\% & 49.8\% & 93.7\% & 90.8\%\\
+Perfect detector & 100.0\% & 57.2\% & 100.0\% & 91.3\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+% ---- Figure 1: upload beam_examples.png (from the beam notebook's Output tab) to Overleaf, then delete the % signs below ----
+% \begin{figure}[t]
+% \centering
+% \includegraphics[width=\columnwidth]{beam_examples.png}
+% \caption{Beam patterns from thermal detections. Red: LEDs switched off; yellow: boosted LEDs; green: detected boxes.}
+% \label{fig:beam}
+% \end{figure}
+
+\textbf{LED resolution and margin.}\label{sec:grid} With $32\times12$ LEDs and a one-cell margin, bodies were lit only 1.3\% of the time even with a perfect detector: each LED is wider than a distant pedestrian, so darkening the head darkens the whole person. Finer grids fix this, but a one-cell margin shrinks with them, and heads protected fell from 92.4\% to 69.7\% (cars from 95.5\% to 60.8\%) between $32\times12$ and $512\times192$. With a 15\% object-scaled margin, protection stayed steady (81.8\% heads, 86.2\% cars at $512\times192$; $\tau=0.35$). The perfect detector reached 100\% protection in every configuration, so the remaining losses come from detection errors.
+
+\textbf{Threshold.} A lower $\tau$ trades extra false alarms, which only dim small patches of road, for fewer misses. On validation data, lowering $\tau$ from 0.35 to 0.05 raised heads protected from 85.2\% to 95.9\% and cars from 85.1\% to 95.5\%, while light kept fell only from 93.8\% to 93.2\%.
+
+\textbf{Video and hold.} Table~\ref{tab:vid} reports the unseen test videos. Without a hold, the controller flashes 6 to 8 times as often as the perfect detector. A 5-frame hold (1/6\,s) cuts flashes by about 90\%, below the perfect detector, and raises heads protected from 91.9\% to 97.0\% at $\tau=0.1$, at a cost of 1.2 points of light (Fig.~\ref{fig:hold}).
+
+\begin{table}[t]
+\caption{Thermal controller on FLIR v2 test videos}
+\label{tab:vid}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccccc}
+\toprule
+Setting & Heads & Bodies & Vehicles & Light & Flashes\\
+ & prot. & lit & prot. & kept & /s\\
+\midrule
+Perfect detector & 100.0\% & 49.5\% & 100.0\% & 94.7\% & 93.9\\
+$\tau=0.05$, hold 0 & 95.1\% & 39.5\% & 95.0\% & 93.8\% & 774.9\\
+$\tau=0.05$, hold 5 & 98.4\% & 33.4\% & 97.3\% & 92.4\% & 65.4\\
+$\tau=0.1$, hold 0 & 91.9\% & 40.3\% & 93.0\% & 94.1\% & 611.6\\
+$\tau=0.1$, hold 5 & 97.0\% & 34.9\% & 96.2\% & 92.9\% & 56.0\\
+$\tau=0.1$, hold 10 & 98.0\% & 32.1\% & 97.0\% & 92.1\% & 32.4\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{video_hold_chart.png}
+\caption{Effect of the temporal hold on the FLIR v2 test videos. Holding dark zones for a few frames raises head protection and cuts single-frame flashes below the perfect frame-by-frame detector, at a small cost in light.}
+\label{fig:hold}
+\end{figure}
+
+\begin{table}[t]
+\caption{Thermal vs.\ normal camera on FLIR v2 test videos ($\tau=0.1$, hold 5)}
+\label{tab:cmp}
+\centering
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccccc}
+\toprule
+Camera & Heads & Bodies & Vehicles & Light & Flashes\\
+ & prot. & lit & prot. & kept & /s\\
+\midrule
+Thermal & \textbf{97.0\%} & \textbf{34.9\%} & \textbf{96.2\%} & 92.9\% & \textbf{56.0}\\
+Normal camera & 84.7\% & 30.6\% & 77.4\% & 93.2\% & 98.7\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Thermal versus normal camera.} Table~\ref{tab:cmp} compares the two cameras on the time-synced test videos with identical settings. With a normal camera, 15.3\% of pedestrians' heads and 22.6\% of cars are left in the beam, against 3.0\% and 3.8\% with thermal, at the same light level and with 76\% more flashes. The videos include daytime footage, where visible-light cameras do best, so we also split the videos into night and day by the brightness of the normal-camera frames.
+
+\textbf{Night versus day.} Table~\ref{tab:night} shows the split. In the three night sequences the normal-camera detector found almost none of the pedestrians or cars, so its controller dimmed almost nothing (99.3\% light kept, equal to no dimming) and protected 0\% of heads and 9.0\% of cars. The thermal controller protected every pedestrian's head and 92.6\% of cars. Fig.~\ref{fig:night} shows a typical moment: a pedestrian faintly visible under a street light is missed by the normal-camera detector, while the thermal detector finds both the pedestrian and a car. In daylight thermal still leads (96.9\% vs.\ 89.0\% of heads, 96.3\% vs.\ 79.6\% of cars). The night sample is small (957 frames, about 545 pedestrian appearances), so it should be read as strong evidence from three sequences rather than a general rate.
+
+\begin{table}[t]
+\caption{Night vs.\ day on FLIR v2 test videos ($\tau=0.1$, hold 5)}
+\label{tab:night}
+\centering
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llcccc}
+\toprule
+Period & Camera & Heads & Vehicles & Light & Flashes\\
+ & & prot. & prot. & kept & /s\\
+\midrule
+Night & Thermal & \textbf{100.0\%} & \textbf{92.6\%} & 99.0\% & 9.1\\
+(3 videos, 957 fr.) & Normal & 0.0\% & 9.0\% & 99.3\% & 6.5\\
+\midrule
+Day & Thermal & \textbf{96.9\%} & \textbf{96.3\%} & 90.8\% & \textbf{72.1}\\
+(5 videos, 2,792 fr.) & Normal & 89.0\% & 79.6\% & 91.1\% & 130.3\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{night_pair.png}
+\caption{The same night moment from both cameras, each driving its own beam (red: LEDs off; yellow: boosted; green: detections). The normal-camera detector misses the pedestrian under the street light, so no LEDs are dimmed; the thermal detector finds the pedestrian and a car.}
+\label{fig:night}
+\end{figure}
+
+
+
+\section{Discussion and Limitations}
+Each protective choice (lower threshold, larger margin, longer hold) darkens more of the beam. Total light falls by only 1 to 2 points, but mostly from boosted body zones, so bodies lit is about 35\% on video; we accept this because glare protection matters more. With perfect detections protection is 100\% everywhere, so detection is the bottleneck, and better training data alone raised video head protection from 87.8\% to 95.1\% ($\tau=0.05$, no hold).
+
+Limitations: the study is a simulation, with no physical headlamp, optics or LED response; camera and headlamp are assumed to share a field of view, whereas a vehicle needs calibration and parallax correction; glare is measured geometrically, not photometrically against FMVSS No.~108 \cite{nhtsa2022}; only pedestrians and cars are handled, with data mainly from US roads; a thermal camera cannot tell whether a road is already lit; validation images were used to select the training epoch, whereas the test videos in Tables~\ref{tab:vid} and~\ref{tab:cmp} were used for no choice; the night/day split uses frame brightness and only three night sequences; and the two cameras' labels were made separately.
+
+\section{Conclusion}
+A small thermal detector can drive a matrix headlight that keeps people and vehicles out of the beam while leaving most of the road at high-beam brightness. On unseen FLIR v2 test videos it protects 97.0\% of heads and 96.2\% of cars and keeps 92.9\% of the light; a normal camera trained the same way protects 84.7\% and 77.4\%, and in the three night sequences it protected no pedestrian at all while thermal protected every one. Sizing safety margins from the object and holding dark zones for a few frames were key. Future work includes a hardware prototype, photometric glare tests, camera--headlamp calibration, tracking in place of the fixed hold, fusion with a visible camera for lit roads, larger night-time test sets and data from Indian roads.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

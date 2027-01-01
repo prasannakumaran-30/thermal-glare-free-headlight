@@ -1,0 +1,7 @@
+period,camera,videos,frames,heads_protected,bodies_lit,vehicles_protected,light_kept,flashes_per_second
+all,thermal,8,3749,0.970,0.349,0.962,0.929,56.0
+all,normal_camera,8,3749,0.847,0.306,0.774,0.932,98.7
+night,thermal,3,957,1.000,,0.926,0.990,9.1
+night,normal_camera,3,957,0.000,,0.090,0.993,6.5
+day,thermal,5,2792,0.969,,0.963,0.908,72.1
+day,normal_camera,5,2792,0.890,,0.796,0.911,130.3

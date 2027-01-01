@@ -1,0 +1,4 @@
+model,eval_set,mAP50,mAP50_95,car_mAP50,person_mAP50,person_precision,person_recall
+thermal_roboflow_trained,FLIR v2 thermal val (1144 images),0.661,0.368,0.719,0.603,0.773,0.550
+thermal_flir_v2_finetuned,FLIR v2 thermal val (1144 images),0.801,0.508,0.834,0.768,0.832,0.664
+normal_camera_flir_v2,FLIR v2 RGB val (1085 images),0.695,0.434,0.755,0.635,,0.522

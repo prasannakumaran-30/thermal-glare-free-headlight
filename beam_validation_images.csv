@@ -1,0 +1,6 @@
+strategy,heads_protected,bodies_lit,vehicles_protected,light_kept
+always_high_beam,0.000,0.000,0.000,1.000
+always_low_beam,0.687,0.000,0.459,0.500
+thermal_tau_0.05,0.934,0.491,0.952,0.906
+thermal_tau_0.1,0.910,0.498,0.937,0.908
+perfect_detector,1.000,0.572,1.000,0.913
