@@ -1,0 +1,10 @@
+# Datasets and model weights are downloaded or produced on Kaggle, not stored here
+*.zip
+*.pt
+data/
+datasets/
+runs/
+flir*/
+__pycache__/
+.ipynb_checkpoints/
+.DS_Store
